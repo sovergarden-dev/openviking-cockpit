@@ -29,6 +29,7 @@ import os
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
@@ -120,13 +121,23 @@ def validate_loopback_health_url(raw_url):
     return cleaned
 
 
-def _probe_health_ok(opener, health_url):
+def _classify_probe_error(exc):
+    if isinstance(exc, urllib.error.HTTPError):
+        return "HTTP_%d" % exc.code
+    if isinstance(exc, urllib.error.URLError) and isinstance(exc.reason, BaseException):
+        return type(exc.reason).__name__
+    return type(exc).__name__
+
+
+def _probe_health(opener, health_url):
     req = urllib.request.Request(health_url, method="GET")
     try:
         with opener.open(req, timeout=3.0) as resp:
-            return 200 <= resp.status < 300
-    except Exception:
-        return False
+            if 200 <= resp.status < 300:
+                return True, None
+            return False, "HTTP_%d" % resp.status
+    except Exception as exc:
+        return False, _classify_probe_error(exc)
 
 
 def _kill_hung_child_tree(child):
@@ -182,6 +193,7 @@ def wait_with_health_monitor(
     effective_max = max(1, int(max_failures))
     ever_healthy = False
     consecutive_failures = 0
+    last_probe_error = None
     last_probe = started
 
     while child.poll() is None:
@@ -197,12 +209,15 @@ def wait_with_health_monitor(
             continue
 
         last_probe = now
-        if _probe_health_ok(opener, health_url):
+        ok, probe_err = _probe_health(opener, health_url)
+        if ok:
             ever_healthy = True
             consecutive_failures = 0
+            last_probe_error = None
             continue
 
         consecutive_failures += 1
+        last_probe_error = probe_err
         if consecutive_failures >= effective_max and child.poll() is None:
             _kill_hung_child_tree(child)
             try:
@@ -218,6 +233,7 @@ def wait_with_health_monitor(
                     event="hang-killed",
                     child_pid=child.pid,
                     consecutive_failures=consecutive_failures,
+                    last_probe_error=last_probe_error,
                     uptime_s=round(time.monotonic() - started, 3),
                 ),
             )

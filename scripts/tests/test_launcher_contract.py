@@ -104,5 +104,16 @@ class TestLauncherContract(unittest.TestCase):
             ):
                 self.assertNotIn("/", line, f"Windows path variable must use backslashes: {line}")
 
+    def test_cmd_waits_for_nvidia_driver_before_starting_ollama(self):
+        """CMD watchdog must wait cleanly for NVIDIA driver readiness before launching ollama serve."""
+        content = self.cmd_path.read_text(encoding="utf-8")
+        wait_call_pos = content.find("call :wait_nvidia_ready")
+        start_ollama_pos = content.find('start "Ollama Serve"')
+        self.assertGreater(wait_call_pos, -1, "Missing :wait_nvidia_ready call before ollama serve")
+        self.assertGreater(start_ollama_pos, wait_call_pos, ":wait_nvidia_ready must run before starting Ollama")
+        self.assertIn(":wait_nvidia_ready", content)
+        self.assertIn("where nvidia-smi", content)
+        self.assertIn("nvidia-smi -L", content)
+
 if __name__ == "__main__":
     unittest.main()

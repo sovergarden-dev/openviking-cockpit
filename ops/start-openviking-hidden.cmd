@@ -39,6 +39,7 @@ if exist "%OLLAMA_LOG%" for %%A in ("%OLLAMA_LOG%") do if %%~zA GTR 4194304 move
 rem Ensure the Ollama API exists; the tray app can run without ollama serve.
 curl.exe -fsS --max-time 3 http://127.0.0.1:21434/api/version >nul 2>&1
 if errorlevel 1 (
+  call :wait_nvidia_ready
   echo [%date% %time%] Ollama API unavailable; starting ollama serve.>>"%LOG_DIR%\ollama-boot.log"
   rem Mute Gin access log stdout to nul; keep stderr for genuine errors.
   start "Ollama Serve" /b "%OLLAMA%" serve >nul 2>>"%OLLAMA_LOG%"
@@ -64,3 +65,20 @@ set "RC=%ERRORLEVEL%"
 echo [%date% %time%] OpenViking exited with code %RC%; restarting in 10 seconds.>>"%LOG%"
 ping -n 11 127.0.0.1 >nul
 goto watchdog
+
+:wait_nvidia_ready
+where nvidia-smi >nul 2>&1
+if errorlevel 1 goto :eof
+nvidia-smi -L >nul 2>&1
+if not errorlevel 1 goto :eof
+echo [%date% %time%] Waiting for NVIDIA GPU driver before starting ollama serve.>>"%LOG_DIR%\ollama-boot.log"
+for /L %%I in (1,1,10) do (
+  ping -n 4 127.0.0.1 >nul
+  nvidia-smi -L >nul 2>&1
+  if not errorlevel 1 (
+    ping -n 4 127.0.0.1 >nul
+    goto :eof
+  )
+)
+echo [%date% %time%] NVIDIA driver not ready after 30s; starting ollama serve anyway.>>"%LOG_DIR%\ollama-boot.log"
+goto :eof

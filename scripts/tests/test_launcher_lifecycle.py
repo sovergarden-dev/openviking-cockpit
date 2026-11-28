@@ -20,6 +20,7 @@ import sys
 import tempfile
 import time
 import unittest
+import urllib.error
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -369,11 +370,21 @@ class LifecycleTests(unittest.TestCase):
         records = self.read_records()
         self.assertEqual([r["event"] for r in records], ["start", "hang-killed", "exit"], records)
         self.assertGreaterEqual(records[1]["consecutive_failures"], 2)
+        self.assertIn(records[1]["last_probe_error"], {"ConnectionRefusedError", "TimeoutError", "OSError", "URLError"})
         raw = self.log.read_text(encoding="utf-8")
         self.assertNotIn("19399", raw, "lifecycle log must remain sanitized metadata only")
         for record in records:
             self.assertFalse({"cmdline", "argv", "env", "exception", "traceback", "stdout", "stderr", "url"} & set(record),
                              f"forbidden field in lifecycle record: {record}")
+
+    def test_classify_probe_error_returns_sanitized_tokens(self):
+        spec = importlib.util.spec_from_file_location("ov_lifecycle", HELPER)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        self.assertEqual(module._classify_probe_error(urllib.error.URLError(TimeoutError())), "TimeoutError")
+        self.assertEqual(module._classify_probe_error(urllib.error.URLError(ConnectionRefusedError())), "ConnectionRefusedError")
+        http_err = urllib.error.HTTPError("http://127.0.0.1/health", 503, "Service Unavailable", None, None)
+        self.assertEqual(module._classify_probe_error(http_err), "HTTP_503")
 
     def test_health_monitor_rejects_non_loopback_url(self):
         result = subprocess.run(
