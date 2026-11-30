@@ -7,6 +7,7 @@ All notable changes to the OpenViking Cockpit, Monitor GUI, and Behavioral Secur
 ### Changed
 - Consolidated `TelemetryClient` loopback HTTP builders into `build_loopback_client` so `Connection: close` is applied by default across all loopback endpoints (including VLM slot switch, semantic search, content read, and directory listing), and renamed `IncidentTracker::reset_server_down_streak` to `reset_outage_streaks` (`cockpit_rs/src/services/telemetry.rs`, `cockpit_rs/src-tauri/src/commands.rs`).
 - Added sanitized `last_probe_error` exception/status classification to `hang-killed` records in `ops/ov_lifecycle.py`.
+- Increased OpenViking watchdog boot grace (`--health-grace-s 150`) and consecutive failure threshold (`--health-max-failures 4`) in `ops/start-openviking-hidden.cmd` to prevent premature `hang-killed` restarts during heavy system swap/load.
 
 ### Fixed
 - Added a bounded NVIDIA driver readiness check (`:wait_nvidia_ready`) before launching `ollama serve` in `ops/start-openviking-hidden.cmd` so Windows boot races no longer force `qwen3-embedding:0.6b` onto CPU (`size_vram=0`).

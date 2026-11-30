@@ -333,6 +333,10 @@ class LifecycleTests(unittest.TestCase):
                          "launcher must run helper with -u -X faulthandler")
         self.assertIn("--health-url", content,
                       "launcher must enable self-healing loopback health monitoring")
+        self.assertIn("--health-grace-s 150", content,
+                      "launcher must give heavy-swap startups 150s grace before health kills")
+        self.assertIn("--health-max-failures 4", content,
+                      "launcher must require 4 consecutive health failures before hang-kill")
         self.assertIn("--entry-point openviking-server", content,
                       "child must be the installed server entry point, not the exe shim")
         self.assertNotIn("-m openviking", content, "no guessed -m module invocation")
