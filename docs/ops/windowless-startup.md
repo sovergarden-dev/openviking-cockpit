@@ -19,9 +19,9 @@ Files:
 | Path | Role |
 |---|---|
 | `start-openviking-hidden.vbs` | Window-style-0 launcher invoked by the task |
-| `start-openviking-hidden.cmd` | Authoritative watchdog (windowless-safe waits + `OLLAMA_KEEP_ALIVE=30m`) |
+| `start-openviking-hidden.cmd` | Authoritative watchdog (NVIDIA GPU wait, windowless-safe waits, `OLLAMA_KEEP_ALIVE=30m`, `--health-grace-s 150`, `--health-max-failures 4`) |
 | `ov_stale_lock_clean.py` | Pre-launch PID/cmdline guard removing stale `data-qwen06b/.openviking.pid` locks |
-| `ov_lifecycle.py` | Sanitized one-run child wrapper recording PID, hex exit code, and monotonic uptime to `logs/lifecycle.jsonl` |
+| `ov_lifecycle.py` | Sanitized one-run child wrapper recording PID, hex exit code, monotonic uptime, and hang-kill `last_probe_error` to `logs/lifecycle.jsonl` |
 | `start-openviking.cmd` | Legacy visible-console watchdog; not referenced by the task |
 | `backups/task-xml/` | Pre-change task XML and legacy cmd snapshot |
 
@@ -36,7 +36,7 @@ ping -n 11 127.0.0.1 >nul    ->  waits 10.1 s
 
 So the windowless variant waits with `ping -n (N+1) 127.0.0.1 >nul`.
 
-`ollama serve` runs as `start "Ollama Serve" /b "%OLLAMA%" serve >nul 2>>"%OLLAMA_LOG%"` with `OLLAMA_KEEP_ALIVE=30m` so the embedding model stays resident during active work while genuine errors land in `logs/ollama.log`.
+Before launching `ollama serve`, `:wait_nvidia_ready` polls `nvidia-smi -L` for up to 30s so Windows boot races do not push the local embedding model onto CPU; `ollama serve` then runs as `start "Ollama Serve" /b "%OLLAMA%" serve >nul 2>>"%OLLAMA_LOG%"` with `OLLAMA_KEEP_ALIVE=30m` so the embedding model stays resident during active work while genuine errors land in `logs/ollama.log`.
 
 ## Restoring a visible console (diagnostics only)
 

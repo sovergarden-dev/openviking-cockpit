@@ -2,7 +2,7 @@
 
 All notable changes to the OpenViking Cockpit, Monitor GUI, and Behavioral Security Auditor are documented in this file.
 
-## [Unreleased]
+## [1.10.3] - 2026-11-30
 
 ### Changed
 - Consolidated `TelemetryClient` loopback HTTP builders into `build_loopback_client` so `Connection: close` is applied by default across all loopback endpoints (including VLM slot switch, semantic search, content read, and directory listing), and renamed `IncidentTracker::reset_server_down_streak` to `reset_outage_streaks` (`cockpit_rs/src/services/telemetry.rs`, `cockpit_rs/src-tauri/src/commands.rs`).
