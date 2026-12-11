@@ -404,6 +404,30 @@ class LifecycleTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse(self.pidfile.exists(), "child must not spawn when health URL is non-loopback")
 
+    def test_isolated_ollama_spawn_mutes_stdout_and_captures_stderr(self):
+        ollama_log = self.dir / "ollama.log"
+        snippet = (
+            "import subprocess,sys;"
+            "f=open(sys.argv[2],'ab');"
+            "subprocess.Popen([sys.argv[1],'-c',\"import sys;print('GIN_NOISE');print('OLLAMA_ERR',file=sys.stderr)\"],"
+            "stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=f,creationflags=0x08000200,close_fds=True);"
+            "f.close()"
+        )
+        result = subprocess.run(
+            [sys.executable, "-c", snippet, sys.executable, str(ollama_log)],
+            capture_output=True, text=True, timeout=30,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        logged = self.wait_for(
+            lambda: ollama_log.read_text(encoding="utf-8", errors="replace")
+            if ollama_log.is_file() and "OLLAMA_ERR" in ollama_log.read_text(encoding="utf-8", errors="replace")
+            else None,
+            timeout=10.0,
+            label="isolated stderr write",
+        )
+        self.assertNotIn("GIN_NOISE", logged)
+        self.assertIn("OLLAMA_ERR", logged)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 pub const AUTOSTART_TASK_NAME: &str = "OpenViking Autostart";
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+const WATCHDOG_ORPHAN_CIM_QUERY: &str = "$targets = Get-CimInstance Win32_Process | Where-Object { ($_.Name -in @('wscript.exe','cmd.exe','python.exe','openviking-server.exe')) -and ($_.CommandLine -match 'start-openviking-hidden|ov_lifecycle\\.py|openviking-server|openviking_cli\\.server_bootstrap') }; $targets | Sort-Object { if ($_.CommandLine -match 'start-openviking-hidden|ov_lifecycle\\.py') { 0 } else { 1 } } | ForEach-Object { $_.ProcessId }";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -176,13 +177,17 @@ fn port_confirmed_closed(netstat: &Path, port: u16, self_pid: u32) -> bool {
         .unwrap_or(false)
 }
 
-/// Terminates socket-dead `openviking-server` or `ov_lifecycle.py` orphans holding `.openviking.lock` (`WinError 64`).
+/// Terminates wedged `start-openviking-hidden`, `ov_lifecycle.py`, or `openviking-server` processes holding locks or task slots.
 #[cfg(windows)]
 fn terminate_cim_server_orphans(self_pid: u32, taskkill: &Path, terminated_pids: &mut Vec<u32>) {
-    let ps_query = "Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match 'openviking[-]server' -or $_.CommandLine -match 'ov_lifecycle\\.py' } | ForEach-Object { $_.ProcessId }";
     if let Ok((0, ps_out)) = run_hidden_cmd(
         &system_powershell_exe(),
-        &["-NoProfile", "-NonInteractive", "-Command", ps_query],
+        &[
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            WATCHDOG_ORPHAN_CIM_QUERY,
+        ],
     ) {
         for pid in parse_numeric_pids(&ps_out, self_pid) {
             if terminated_pids.contains(&pid) {
@@ -248,7 +253,10 @@ pub fn execute_service_step(
             locks_cleaned = remove_leftover_data_locks(ov_home);
         }
     } else if port_confirmed_closed(&netstat, port, self_pid) {
-        // On Start when port 19330 has no listener, clear hung WinError 64 orphans and stale locks before schtasks /Run.
+        // Port has no listener, so end any wedged Autostart task and clear deadlocked watchdog trees before schtasks /Run (IgnoreNew).
+        let (end_rc, _) = run_hidden_cmd(&schtasks, &["/End", "/TN", AUTOSTART_TASK_NAME])?;
+        task_end_rc = Some(end_rc);
+        std::thread::sleep(std::time::Duration::from_millis(500));
         terminate_cim_server_orphans(self_pid, &taskkill, &mut terminated_pids);
         if !terminated_pids.is_empty() {
             std::thread::sleep(std::time::Duration::from_millis(250));
@@ -347,5 +355,15 @@ Active Connections
             ServiceAction::Restart
         );
         assert!(ServiceAction::parse("delete").is_err());
+    }
+
+    #[test]
+    fn test_watchdog_orphan_cim_query_restricts_process_names_and_orders_wrappers() {
+        assert!(WATCHDOG_ORPHAN_CIM_QUERY.contains("wscript.exe"));
+        assert!(WATCHDOG_ORPHAN_CIM_QUERY.contains("start-openviking-hidden"));
+        assert!(WATCHDOG_ORPHAN_CIM_QUERY.contains("openviking_cli\\.server_bootstrap"));
+        assert!(WATCHDOG_ORPHAN_CIM_QUERY.contains("Sort-Object"));
+        assert!(!WATCHDOG_ORPHAN_CIM_QUERY.contains("ollama.exe"));
+        assert!(!WATCHDOG_ORPHAN_CIM_QUERY.contains("powershell.exe"));
     }
 }

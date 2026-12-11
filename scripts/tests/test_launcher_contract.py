@@ -40,6 +40,8 @@ class TestLauncherContract(unittest.TestCase):
             r"shell\.Run\s*\([^,]+,\s*0\s*,\s*False\s*\)",
             "VBS must NOT use bWaitOnReturn = False"
         )
+        # Must close stdin with <nul so external CTRL_C_EVENT cannot wedge cmd.exe at Y/N prompt
+        self.assertIn("<nul", content, "VBS must redirect cmd.exe stdin from nul")
         # Must propagate return code via WScript.Quit
         self.assertIn("WScript.Quit", content)
 
@@ -75,15 +77,23 @@ class TestLauncherContract(unittest.TestCase):
         self.assertIn("4194304", content)
 
     def test_cmd_contract_ollama_gin_log_suppression(self):
-        """CMD watchdog must mute Ollama Gin access log stdout to nul."""
+        """CMD watchdog must launch ollama serve detached with muted stdout and stderr appended to ollama.log."""
         content = self.cmd_path.read_text(encoding="utf-8")
-
-        # Must redirect stdout to nul while preserving stderr to log file
-        self.assertRegex(
-            content,
-            r'>nul\s+2>>"%OLLAMA_LOG%"',
-            "Ollama serve must direct stdout to nul to prevent Gin log ballooning"
+        executable = "\n".join(
+            line.strip()
+            for line in content.splitlines()
+            if line.strip() and not line.strip().lower().startswith(("rem", "::", "@rem"))
         )
+        self.assertNotRegex(
+            executable,
+            r'start\s+"Ollama Serve"\s+/b|start\s+[^\n]*%OLLAMA%',
+            "Ollama serve must never share the watchdog console via start /b",
+        )
+        self.assertIn("stdin=subprocess.DEVNULL", content)
+        self.assertIn("stdout=subprocess.DEVNULL", content)
+        self.assertIn("stderr=f", content)
+        self.assertIn("creationflags=0x08000200", content)
+        self.assertIn('"%OLLAMA%" "%OLLAMA_LOG%"', content)
 
     def test_cmd_uses_windows_backslashes_for_filesystem_paths(self):
         """Windowless CMD must never pass forward-slash filesystem paths to cmd.exe built-ins."""
@@ -108,7 +118,7 @@ class TestLauncherContract(unittest.TestCase):
         """CMD watchdog must wait cleanly for NVIDIA driver readiness before launching ollama serve."""
         content = self.cmd_path.read_text(encoding="utf-8")
         wait_call_pos = content.find("call :wait_nvidia_ready")
-        start_ollama_pos = content.find('start "Ollama Serve"')
+        start_ollama_pos = content.find('"%OLLAMA%" "%OLLAMA_LOG%"')
         self.assertGreater(wait_call_pos, -1, "Missing :wait_nvidia_ready call before ollama serve")
         self.assertGreater(start_ollama_pos, wait_call_pos, ":wait_nvidia_ready must run before starting Ollama")
         self.assertIn(":wait_nvidia_ready", content)

@@ -7,6 +7,6 @@ Dim shell, fso, base, cmd, rc
 Set shell = CreateObject("WScript.Shell")
 Set fso = CreateObject("Scripting.FileSystemObject")
 base = fso.GetParentFolderName(WScript.ScriptFullName)
-cmd = "cmd.exe /d /c """ & base & "\start-openviking-hidden.cmd"""
+cmd = "cmd.exe /d /c """"" & base & "\start-openviking-hidden.cmd"" <nul"""
 rc = shell.Run(cmd, 0, True)
 WScript.Quit rc

@@ -2,6 +2,12 @@
 
 All notable changes to the OpenViking Cockpit, Monitor GUI, and Behavioral Security Auditor are documented in this file.
 
+## [Unreleased]
+
+### Fixed
+- Isolated `ollama serve` into a detached no-window process group (`CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP`) in `ops/start-openviking-hidden.cmd` and redirected batch stdin from `nul` in `ops/start-openviking-hidden.vbs`, preventing Ollama auto-updater `CTRL_C_EVENT` signals from killing OpenViking or deadlocking `cmd.exe` at `Terminate batch job (Y/N)?`.
+- Ended wedged `OpenViking Autostart` task instances and extended `terminate_cim_server_orphans` to clear stuck `start-openviking-hidden` and `openviking_cli.server_bootstrap` watchdogs on `ServiceAction::Start` when port `19330` has no listener (`cockpit_rs/src/services/service_control.rs`).
+
 ## [1.10.3] - 2026-11-30
 
 ### Changed

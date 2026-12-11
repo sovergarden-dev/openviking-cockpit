@@ -41,8 +41,8 @@ curl.exe -fsS --max-time 3 http://127.0.0.1:21434/api/version >nul 2>&1
 if errorlevel 1 (
   call :wait_nvidia_ready
   echo [%date% %time%] Ollama API unavailable; starting ollama serve.>>"%LOG_DIR%\ollama-boot.log"
-  rem Mute Gin access log stdout to nul; keep stderr for genuine errors.
-  start "Ollama Serve" /b "%OLLAMA%" serve >nul 2>>"%OLLAMA_LOG%"
+  rem Spawn ollama serve in an isolated console/group (CREATE_NO_WINDOW|CREATE_NEW_PROCESS_GROUP) so Ollama updater CTRL_C_EVENT cannot deadlock this watchdog; mute stdout and append stderr to ollama.log.
+  "%HOME_DIR%\venv\Scripts\python.exe" -c "import subprocess,sys; f=open(sys.argv[2],'ab'); subprocess.Popen([sys.argv[1],'serve'],stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=f,creationflags=0x08000200,close_fds=True); f.close()" "%OLLAMA%" "%OLLAMA_LOG%"
   ping -n 16 127.0.0.1 >nul
   goto watchdog
 )

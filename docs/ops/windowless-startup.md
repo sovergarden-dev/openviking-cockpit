@@ -36,7 +36,7 @@ ping -n 11 127.0.0.1 >nul    ->  waits 10.1 s
 
 So the windowless variant waits with `ping -n (N+1) 127.0.0.1 >nul`.
 
-Before launching `ollama serve`, `:wait_nvidia_ready` polls `nvidia-smi -L` for up to 30s so Windows boot races do not push the local embedding model onto CPU; `ollama serve` then runs as `start "Ollama Serve" /b "%OLLAMA%" serve >nul 2>>"%OLLAMA_LOG%"` with `OLLAMA_KEEP_ALIVE=30m` so the embedding model stays resident during active work while genuine errors land in `logs/ollama.log`.
+Before launching `ollama serve`, `:wait_nvidia_ready` polls `nvidia-smi -L` for up to 30s so Windows boot races do not push the local embedding model onto CPU; `ollama serve` is spawned with `CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP` (`0x08000200`), `stdin=DEVNULL`, `stdout=DEVNULL`, and `stderr` appended to `logs/ollama.log` (`OLLAMA_KEEP_ALIVE=30m`) so Ollama auto-updater `CTRL_C_EVENT` signals cannot interrupt `ov_lifecycle.py` or deadlock `cmd.exe`, while genuine errors still land in `logs/ollama.log`.
 
 ## Restoring a visible console (diagnostics only)
 
